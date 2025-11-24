@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sonsuz Galeri Pro</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+    
+    <style>
+        :root { --bg: #f3f4f6; --panel: #ffffff; --accent: #3b82f6; --text: #1f2937; --header-text: #6b7280; }
+        body { margin: 0; font-family: 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); height: 100vh; display: flex; overflow: hidden; }
+
+        /* SOL MENÜ */
+        #sidebar { width: 340px; background: var(--panel); display: flex; flex-direction: column; border-right: 1px solid #ddd; padding: 15px; box-sizing: border-box; z-index: 1000; box-shadow: 2px 0 10px rgba(0,0,0,0.05); }
+        
+        h3 { margin-top: 0; color: #111; display: flex; align-items: center; gap: 10px; font-size: 18px; }
+        
+        input[type="text"], select, input[type="date"] { width: 100%; padding: 8px; background: #f9fafb; border: 1px solid #d1d5db; color: #333; border-radius: 6px; margin-bottom: 8px; box-sizing: border-box; outline: none; font-family: inherit; }
+        input:focus, select:focus { border-color: var(--accent); }
+
+        .date-range-box { background: #f0f9ff; padding: 10px; border-radius: 6px; border: 1px solid #bae6fd; margin-bottom: 10px; }
+        .date-range-box label { font-size: 11px; font-weight: bold; color: #0369a1; display: block; margin-bottom: 3px; }
+
+        button.main-btn { width: 100%; padding: 10px; background: var(--accent); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; transition: 0.2s; }
+        button.main-btn:hover { background: #2563eb; }
+
+        /* İlerleme Çubuğu */
+        #progress-container { margin-top: 10px; display: none; background: #f0fdf4; padding: 10px; border-radius: 8px; border: 1px solid #bbf7d0; }
+        .progress-fill { height: 6px; background: #10b981; width: 0%; border-radius: 4px; transition: width 0.3s; }
+
+        .controls-area { flex: 1; overflow-y: auto; padding-right: 5px; margin-top: 10px; border-top: 1px solid #eee; padding-top: 10px; }
+        .cat-btn { display: flex; justify-content: space-between; padding: 10px; cursor: pointer; margin-bottom: 4px; color: #555; font-size: 13px; border-radius: 6px; transition: 0.2s; border: 1px solid transparent; }
+        .cat-btn:hover { background: #f3f4f6; }
+        .cat-btn.active { background: #eff6ff; color: var(--accent); border-color: #bfdbfe; font-weight: 600; }
+        .badge { background: #e5e7eb; padding: 2px 6px; border-radius: 10px; font-size: 10px; }
+
+        .view-toggle { display: flex; margin-top: auto; gap: 8px; padding-top: 10px; border-top: 1px solid #eee; }
+        .v-btn { flex: 1; padding: 8px; background: #f3f4f6; border: 1px solid #ddd; color: #555; cursor: pointer; border-radius: 6px; font-weight: 500; font-size: 13px; }
+        .v-btn.active { background: #374151; color: white; border-color: #374151; }
+
+        /* SAĞ ALAN */
+        #main { flex: 1; position: relative; background: #e5e5e5; }
+        #map { width: 100%; height: 100%; z-index: 1; }
+        
+        #gallery { display: none; height: 100%; overflow-y: auto; padding: 20px; box-sizing: border-box; background: #f8fafc; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 15px; padding-bottom: 50px; }
+        
+        /* TARİH BAŞLIKLARI */
+        .date-header { grid-column: 1 / -1; margin-top: 20px; margin-bottom: 10px; font-size: 18px; font-weight: bold; color: var(--header-text); border-bottom: 2px solid #e5e7eb; padding-bottom: 5px; display: flex; align-items: center; gap: 10px; }
+        .date-header i { font-size: 16px; color: var(--accent); }
+        .date-header span { font-size: 12px; color: #999; font-weight: normal; margin-left: auto; }
+
+        .card { aspect-ratio: 1; background: #fff; border-radius: 8px; overflow: hidden; position: relative; cursor: pointer; box-shadow: 0 2px 5px rgba(0,0,0,0.1); border: 1px solid #eee; }
+        .card:hover { transform: translateY(-3px); box-shadow: 0 5px 15px rgba(0,0,0,0.15); border-color: var(--accent); }
+        .card img, .card video { width: 100%; height: 100%; object-fit: cover; }
+        .vid-badge { position: absolute; bottom: 8px; right: 8px; background: rgba(0,0,0,0.6); color: white; padding: 3px 8px; border-radius: 4px; font-size: 10px; font-weight: bold; backdrop-filter: blur(2px); }
+        
+        /* LIGHTBOX (Gelişmiş) */
+        #lightbox { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.95); z-index: 2000; display: none; backdrop-filter: blur(5px); }
+        
+        .lb-container { display: flex; width: 100%; height: 100%; }
+        
+        /* Medya Alanı */
+        .lb-media { flex: 1; display: flex; justify-content: center; align-items: center; padding: 20px; position: relative; }
+        .lb-media img, .lb-media video { max-width: 100%; max-height: 100%; border-radius: 4px; box-shadow: 0 0 20px rgba(0,0,0,0.5); }
+        
+        /* Bilgi Paneli (Sağ Taraf) */
+        .lb-details { width: 350px; background: #1e1e1e; border-left: 1px solid #333; padding: 25px; box-sizing: border-box; color: #e5e5e5; display: flex; flex-direction: column; overflow-y: auto; }
+        .lb-close { position: absolute; top: 20px; right: 20px; color: white; font-size: 30px; cursor: pointer; z-index: 10; background: rgba(0,0,0,0.5); width: 40px; height: 40px; text-align: center; line-height: 40px; border-radius: 50%; }
+        
+        .info-group { margin-bottom: 20px; border-bottom: 1px solid #333; padding-bottom: 15px; }
+        .info-group:last-child { border: none; }
+        .info-label { font-size: 11px; color: #888; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 5px; }
+        .info-val { font-size: 14px; word-break: break-all; line-height: 1.5; }
+        .info-date { font-size: 22px; font-weight: bold; color: var(--accent); margin-bottom: 5px; }
+        .info-time { font-size: 16px; color: #aaa; }
+
+        /* Mobil Uyum */
+        @media (max-width: 800px) {
+            .lb-container { flex-direction: column; }
+            .lb-details { width: 100%; height: 40%; border-left: none; border-top: 1px solid #333; }
+        }
+
+    </style>
+</head>
+<body>
+
+    <div id="sidebar">
+        <h3><i class="fa-solid fa-photo-film" style="color:var(--accent)"></i> Galeri Pro</h3>
+        <input type="text" id="pathInput" placeholder="Klasör Yolu">
+        <button class="main-btn" onclick="startScan()">Taramayı Başlat</button>
+
+        <div id="progress-container">
+            <div style="display:flex; justify-content:space-between; font-size:11px; margin-bottom:3px;">
+                <span id="p-status">Bekliyor...</span><span id="p-percent">0%</span>
+            </div>
+            <div style="background:#dcfce7; height:6px; border-radius:4px;"><div class="progress-fill" id="p-bar"></div></div>
+            <div style="font-size:10px; color:#666; margin-top:3px; text-align:center;" id="p-count"></div>
+        </div>
+
+        <div class="controls-area">
+            <div class="date-range-box">
+                <label><i class="fa-regular fa-calendar"></i> Tarih Aralığı</label>
+                <div style="display:flex; gap:5px;">
+                    <input type="date" id="dateStart" onchange="applySortAndFilter()">
+                    <input type="date" id="dateEnd" onchange="applySortAndFilter()">
+                </div>
+                <button onclick="clearDates()" style="width:100%; padding:4px; font-size:11px; background:#e0f2fe; border:1px solid #bae6fd; cursor:pointer; border-radius:4px; color:#0369a1;">Tarihi Temizle</button>
+            </div>
+
+            <label style="font-size:12px; font-weight:bold; color:#555;">Sıralama</label>
+            <select id="sortSelect" onchange="applySortAndFilter()">
+                <option value="newest">📅 Yeni -> Eski</option>
+                <option value="oldest">📅 Eski -> Yeni</option>
+                <option value="name">🔤 İsim (A-Z)</option>
+            </select>
+
+            <div id="filterList" style="margin-top:10px;"></div>
+        </div>
+
+        <div class="view-toggle">
+            <button class="v-btn active" onclick="setView('map', this)"><i class="fa-solid fa-map-location-dot"></i> Harita</button>
+            <button class="v-btn" onclick="setView('gallery', this)"><i class="fa-solid fa-images"></i> Galeri</button>
+        </div>
+    </div>
+
+    <div id="main">
+        <div id="map"></div>
+        <div id="gallery">
+            <div class="grid" id="grid"></div>
+            <div id="scroll-loader" style="text-align:center; padding:20px; display:none; color:#888;"><i class="fa-solid fa-spinner fa-spin"></i> Yükleniyor...</div>
+        </div>
+    </div>
+
+    <div id="lightbox">
+        <div class="lb-close" onclick="closeLb()">&times;</div>
+        <div class="lb-container">
+            <div class="lb-media" id="lb-media-content">
+                </div>
+            <div class="lb-details" id="lb-details-content">
+                </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        let allData = [];
+        let filteredData = [];
+        let loadedCount = 0;
+        const BATCH_SIZE = 40;
+        let currentCat = 'all';
+        let eventSource = null;
+        let lastRenderedDate = null; // Başlık takibi için
+
+        const map = L.map('map').setView([39.92, 32.85], 6);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap' }).addTo(map);
+        const markers = L.layerGroup().addTo(map);
+
+        function startScan() {
+            const pathVal = document.getElementById('pathInput').value.replace(/"/g, '');
+            if(!pathVal) return alert("Klasör yolu giriniz!");
+
+            if(eventSource) eventSource.close();
+
+            document.getElementById('progress-container').style.display = 'block';
+            document.getElementById('p-bar').style.width = '0%';
+            allData = []; filteredData = []; markers.clearLayers();
+            
+            resetGalleryUI();
+
+            eventSource = new EventSource(`/api/scan-stream?path=${encodeURIComponent(pathVal)}`);
+            eventSource.onmessage = function(e) {
+                const data = JSON.parse(e.data);
+                if (data.error) { alert(data.error); eventSource.close(); return; }
+                if (data.status) document.getElementById('p-status').innerText = data.status;
+                if (data.progress !== undefined) {
+                    document.getElementById('p-bar').style.width = `${data.progress}%`;
+                    document.getElementById('p-percent').innerText = `${data.progress}%`;
+                    document.getElementById('p-count').innerText = `${data.processed} / ${data.total}`;
+                }
+                if (data.complete) {
+                    eventSource.close();
+                    document.getElementById('p-status').innerText = "Bitti";
+                    document.getElementById('p-bar').style.width = '100%';
+                    allData = data.data;
+                    setTimeout(() => { document.getElementById('progress-container').style.display = 'none'; initApp(); }, 800);
+                }
+            };
+        }
+
+        function resetGalleryUI() {
+            document.getElementById('grid').innerHTML = '';
+            document.getElementById('filterList').innerHTML = '';
+            lastRenderedDate = null;
+        }
+
+        function initApp() {
+            updateCategoryButtons();
+            applySortAndFilter();
+            renderMap();
+        }
+
+        function updateCategoryButtons() {
+            const counts = { all: allData.length };
+            allData.forEach(d => counts[d.category] = (counts[d.category] || 0) + 1);
+            const list = document.getElementById('filterList');
+            const cats = [
+                {id: 'camera', name: 'Kamera', icon: 'fa-camera'},
+                {id: 'whatsapp', name: 'WhatsApp', icon: 'fa-brands fa-whatsapp'},
+                {id: 'instagram', name: 'Instagram', icon: 'fa-brands fa-instagram'},
+                {id: 'screenshot', name: 'Ekran', icon: 'fa-mobile-screen'},
+                {id: 'video', name: 'Video', icon: 'fa-video'},
+                {id: 'other', name: 'Diğer', icon: 'fa-folder'}
+            ];
+            let html = renderBtn('all', 'Tümü', 'fa-layer-group', counts.all);
+            cats.forEach(c => { if(counts[c.id]) html += renderBtn(c.id, c.name, c.icon, counts[c.id]); });
+            list.innerHTML = html;
+        }
+
+        function renderBtn(id, name, icon, count) {
+            return `<div class="cat-btn ${id === 'all' ? 'active' : ''}" onclick="selectCategory('${id}', this)">
+                <span><i class="fa-solid ${icon}" style="width:20px;"></i> ${name}</span><span class="badge">${count}</span></div>`;
+        }
+
+        function selectCategory(cat, el) {
+            document.querySelectorAll('.cat-btn').forEach(b => b.classList.remove('active'));
+            el.classList.add('active');
+            currentCat = cat;
+            applySortAndFilter();
+        }
+
+        function clearDates() {
+            document.getElementById('dateStart').value = '';
+            document.getElementById('dateEnd').value = '';
+            applySortAndFilter();
+        }
+
+        function applySortAndFilter() {
+            let temp = (currentCat === 'all') ? allData : allData.filter(d => d.category === currentCat);
+
+            const dStart = document.getElementById('dateStart').value;
+            const dEnd = document.getElementById('dateEnd').value;
+
+            if (dStart) {
+                const startTs = new Date(dStart).getTime();
+                temp = temp.filter(d => d.date >= startTs);
+            }
+            if (dEnd) {
+                const endTs = new Date(dEnd).getTime() + 86399999;
+                temp = temp.filter(d => d.date <= endTs);
+            }
+
+            const sortType = document.getElementById('sortSelect').value;
+            if (sortType === 'newest') temp.sort((a, b) => b.date - a.date);
+            else if (sortType === 'oldest') temp.sort((a, b) => a.date - b.date);
+            else if (sortType === 'name') temp.sort((a, b) => a.name.localeCompare(b.name));
+
+            filteredData = temp;
+            resetGallery();
+        }
+
+        function resetGallery() {
+            const grid = document.getElementById('grid');
+            grid.innerHTML = '';
+            loadedCount = 0;
+            lastRenderedDate = null; // Başlık sıfırlama
+            loadMoreItems();
+            if (filteredData.length === 0) grid.innerHTML = '<div style="grid-column:1/-1; text-align:center; padding:40px; color:#888;">Dosya bulunamadı.</div>';
+        }
+
+        function removeCard(el) {
+            const card = el.closest('.card');
+            if(card) card.style.display = 'none';
+        }
+
+        function loadMoreItems() {
+            const loader = document.getElementById('scroll-loader');
+            if (loadedCount >= filteredData.length) { loader.style.display = 'none'; return; }
+            loader.style.display = 'block';
+
+            const nextBatch = filteredData.slice(loadedCount, loadedCount + BATCH_SIZE);
+            const grid = document.getElementById('grid');
+
+            nextBatch.forEach(item => {
+                // --- TARİH BAŞLIĞI MANTIĞI ---
+                const itemDate = new Date(item.date);
+                // "Ocak 2024" formatında
+                const dateStr = itemDate.toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' });
+                
+                if (dateStr !== lastRenderedDate) {
+                    const header = document.createElement('div');
+                    header.className = 'date-header';
+                    header.innerHTML = `<i class="fa-regular fa-calendar-check"></i> ${dateStr}`;
+                    grid.appendChild(header);
+                    lastRenderedDate = dateStr;
+                }
+                // -----------------------------
+
+                const div = document.createElement('div');
+                div.className = 'card';
+                const src = `/media?path=${encodeURIComponent(item.path)}`;
+                
+                // Tıklama olayına "item" objesini de gönderiyoruz
+                if(item.type === 'video') {
+                    div.innerHTML = `
+                        <video src="${src}#t=1.0" muted preload="metadata" 
+                            onmouseover="this.play()" onmouseout="this.pause()" 
+                            onerror="removeCard(this)"></video>
+                        <div class="vid-badge">VIDEO</div>`;
+                    div.onclick = () => showLb(item);
+                } else {
+                    div.innerHTML = `<img src="${src}" loading="lazy" onerror="removeCard(this)">`;
+                    div.onclick = () => showLb(item);
+                }
+                grid.appendChild(div);
+            });
+            loadedCount += nextBatch.length;
+            if (loadedCount >= filteredData.length) loader.style.display = 'none';
+        }
+
+        document.getElementById('gallery').addEventListener('scroll', function() {
+            if (this.scrollTop + this.clientHeight >= this.scrollHeight - 100) loadMoreItems();
+        });
+
+        function renderMap() {
+            markers.clearLayers();
+            const locationData = allData.filter(d => d.lat);
+            locationData.forEach(item => {
+                L.circleMarker([item.lat, item.lon], {
+                    radius: 7, fillColor: item.category === 'camera' ? '#ef4444' : '#3b82f6',
+                    color: 'white', weight: 2, fillOpacity: 0.9
+                }).bindPopup(`<img src="/media?path=${encodeURIComponent(item.path)}" width="150" style="border-radius:4px;" onerror="this.parentNode.innerHTML='Resim yüklenemedi'">`).addTo(markers);
+            });
+        }
+
+        function setView(v, btn) {
+            document.getElementById('map').style.display = v === 'map' ? 'block' : 'none';
+            document.getElementById('gallery').style.display = v === 'gallery' ? 'block' : 'none';
+            document.querySelectorAll('.v-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            if(v === 'gallery' && loadedCount === 0) resetGallery();
+            else if(v === 'map') map.invalidateSize();
+        }
+
+        // --- GELİŞMİŞ LIGHTBOX (DETAY PENCERESİ) ---
+        function showLb(item) {
+            const lb = document.getElementById('lightbox');
+            const mediaContent = document.getElementById('lb-media-content');
+            const detailsContent = document.getElementById('lb-details-content');
+            const src = `/media?path=${encodeURIComponent(item.path)}`;
+
+            lb.style.display = 'block';
+
+            // 1. Medyayı Göster
+            if(item.type === 'video') {
+                mediaContent.innerHTML = `<video src="${src}" controls autoplay></video>`;
+            } else {
+                mediaContent.innerHTML = `<img src="${src}">`;
+            }
+
+            // 2. Detayları Doldur
+            const d = new Date(item.date);
+            const dateFull = d.toLocaleDateString('tr-TR', { day:'numeric', month:'long', year:'numeric' });
+            const timeFull = d.toLocaleTimeString('tr-TR', { hour:'2-digit', minute:'2-digit' });
+            
+            let locInfo = "Konum Bilgisi Yok";
+            if(item.lat && item.lon) {
+                locInfo = `<a href="https://www.google.com/maps?q=${item.lat},${item.lon}" target="_blank" style="color:#3b82f6; text-decoration:none;">
+                    <i class="fa-solid fa-location-dot"></i> Haritada Aç (${item.lat.toFixed(4)}, ${item.lon.toFixed(4)})
+                </a>`;
+            }
+
+            detailsContent.innerHTML = `
+                <div class="info-group">
+                    <div class="info-date">${dateFull}</div>
+                    <div class="info-time">${timeFull}</div>
+                </div>
+
+                <div class="info-group">
+                    <div class="info-label">Dosya Adı</div>
+                    <div class="info-val">${item.name}</div>
+                </div>
+
+                <div class="info-group">
+                    <div class="info-label">Kategori</div>
+                    <div class="info-val" style="text-transform:capitalize;">${item.category}</div>
+                </div>
+
+                <div class="info-group">
+                    <div class="info-label">Konum</div>
+                    <div class="info-val">${locInfo}</div>
+                </div>
+
+                <div class="info-group">
+                    <div class="info-label">Dosya Yolu</div>
+                    <div class="info-val" style="font-size:12px; color:#666;">${item.path}</div>
+                </div>
+            `;
+        }
+
+        function closeLb() {
+            document.getElementById('lightbox').style.display = 'none';
+            document.getElementById('lb-media-content').innerHTML = ''; // Videoyu durdurmak için
+        }
+    </script>
+</body>
+</html>
